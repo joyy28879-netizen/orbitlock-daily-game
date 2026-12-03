@@ -18,9 +18,10 @@ import {
 import { DevvitRedisStore, sanitizeUsername } from '../../lib/storage.mjs';
 
 function sendJson(res, status, payload) {
-  const body = JSON.stringify(payload);
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(body.byteLength),
     'Cache-Control': 'no-store',
   });
   res.end(body);

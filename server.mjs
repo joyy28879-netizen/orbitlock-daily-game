@@ -216,7 +216,15 @@ export function createAppServer({ store = new MemoryDailyStore(), defaultDate = 
           const stat = await fs.stat(filePath);
           if (stat.isFile()) {
             const ext = path.extname(filePath).toLowerCase();
-            const content = await fs.readFile(filePath);
+            let content = await fs.readFile(filePath);
+            if (safePath === 'index.html') {
+              content = Buffer.from(
+                content
+                  .toString('utf8')
+                  .replace(/<script\s+src="https:\/\/webview\.devvit\.net\/[^"]*"[^>]*><\/script>\s*/i, ''),
+                'utf8'
+              );
+            }
             res.writeHead(200, {
               'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
               'Cache-Control': 'no-cache',

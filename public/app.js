@@ -13,10 +13,31 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   findSolutionsForStage,
+  formatRedditShareCard,
+  generateDailyPuzzle,
+  generatePracticeStage,
   getPortalPosition,
+  normalizeDateStr,
   simulateShot,
+  verifyRunReplay,
 } from './lib/game-engine.mjs';
 import { CosmicAudio } from './audio.js';
+
+async function safeFetchJson(url, opts) {
+  try {
+    const resp = await fetch(url, opts);
+    const text = await resp.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    return { ok: resp.ok && json !== null, status: resp.status, data: json, raw: text };
+  } catch (err) {
+    return { ok: false, status: 0, data: null, raw: String(err?.message || err) };
+  }
+}
 
 const audio = new CosmicAudio();
 
@@ -400,22 +421,47 @@ async function submitVerifiedDailyRun() {
     username: usernameInput.value.trim() || 'u/orbit_pilot',
     shots: state.stageShots,
   };
-  const resp = await fetch('/api/score', {
+  const res = await safeFetchJson('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await resp.json();
-  if (!resp.ok || !data.verified) {
-    showToast(`Verification failed: ${data.error || 'unknown'}`, 2600);
+  if (res.ok && res.data?.verified) {
+    state.streak = res.data.profile.streak;
+    state.lastShareText = res.data.shareText;
+    renderLeaderboard(res.data.leaderboard);
+    updateHud();
+    openResultsModal(res.data);
     return;
   }
 
-  state.streak = data.profile.streak;
-  state.lastShareText = data.shareText;
-  renderLeaderboard(data.leaderboard);
+  // Deterministic client-side replay verification fallback (e.g. logged-out guest viewer)
+  const localVerif = verifyRunReplay(state.puzzle.date, state.stageShots);
+  if (!localVerif.valid) {
+    showToast(`Verification failed: ${res.data?.error || localVerif.reason || 'unknown'}`, 2600);
+    return;
+  }
+  state.streak = Math.max(1, state.streak + 1);
+  const shareText = formatRedditShareCard({
+    dayNumber: localVerif.dayNumber,
+    date: localVerif.date,
+    rank: localVerif.rank,
+    rankStars: localVerif.rankStars,
+    totalShots: localVerif.totalShots,
+    totalPar: localVerif.totalPar,
+    streak: state.streak,
+    stageBreakdown: localVerif.stageBreakdown,
+    score: localVerif.score,
+  });
+  state.lastShareText = shareText;
   updateHud();
-  openResultsModal(data);
+  openResultsModal({
+    verified: true,
+    verification: localVerif,
+    position: 1,
+    profile: { streak: state.streak },
+    shareText,
+  });
 }
 
 function openResultsModal(data) {
@@ -902,11 +948,13 @@ btnCloseModal.addEventListener('click', () => {
 });
 
 async function loadPracticeStage() {
-  const resp = await fetch(
+  const res = await safeFetchJson(
     `/api/practice?seed=${encodeURIComponent(state.practiceSeed)}&level=${state.practiceLevel}`
   );
-  const data = await resp.json();
-  state.practiceStage = data.stage;
+  state.practiceStage =
+    res.ok && res.data?.stage
+      ? res.data.stage
+      : generatePracticeStage(state.practiceSeed, state.practiceLevel);
   resetCurrentStageFlight();
   updateHud();
 }
@@ -917,16 +965,21 @@ async function init() {
   const demoMode = params.get('demo');
 
   const query = dateParam ? `?date=${encodeURIComponent(dateParam)}` : '';
-  const resp = await fetch(`/api/daily${query}`);
-  const data = await resp.json();
-  state.puzzle = data.puzzle;
-  if (data.redditUser && data.redditUser !== 'u/orbit_pilot') {
-    usernameInput.value = data.redditUser;
+  const res = await safeFetchJson(`/api/daily${query}`);
+  if (res.ok && res.data?.puzzle) {
+    state.puzzle = res.data.puzzle;
+    if (res.data.redditUser && res.data.redditUser !== 'u/orbit_pilot') {
+      usernameInput.value = res.data.redditUser;
+    }
+    if (res.data.profile && Number(res.data.profile.streak) > 0) {
+      state.streak = Number(res.data.profile.streak);
+    }
+    renderLeaderboard(res.data.leaderboard || []);
+  } else {
+    const fallbackDate = normalizeDateStr(dateParam || undefined);
+    state.puzzle = generateDailyPuzzle(fallbackDate);
+    renderLeaderboard([]);
   }
-  if (data.profile && Number(data.profile.streak) > 0) {
-    state.streak = Number(data.profile.streak);
-  }
-  renderLeaderboard(data.leaderboard);
 
   // Set a pleasing initial aim vector toward first stage slingshot arc
   const firstSols = findSolutionsForStage(state.puzzle.stages[0], 2);

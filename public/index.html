@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OrbitLock Daily — Orbital Slingshot Puzzle</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top HUD Bar -->
+      <header class="top-hud">
+        <div class="brand-group">
+          <div class="brand-logo" aria-hidden="true">🪐</div>
+          <div class="brand-text">
+            <div class="brand-title">
+              ORBITLOCK <span class="brand-accent">DAILY</span>
+            </div>
+            <div class="brand-sub" id="dayMetaLabel">Day #337 · 2026-12-03 UTC</div>
+          </div>
+          <div class="mode-switch" role="tablist" aria-label="Game mode">
+            <button id="btnModeDaily" class="mode-btn active" type="button">Daily</button>
+            <button id="btnModePractice" class="mode-btn" type="button">Practice ∞</button>
+          </div>
+        </div>
+
+        <div class="stage-strip" id="stageStrip" aria-label="Stage progress">
+          <div class="stage-pill active" data-stage="0">
+            <span class="dot"></span> Sector I <span class="par-tag">Par 1</span>
+          </div>
+          <div class="stage-pill" data-stage="1">
+            <span class="dot"></span> Sector II <span class="par-tag">Par 2</span>
+          </div>
+          <div class="stage-pill" data-stage="2">
+            <span class="dot"></span> Sector III <span class="par-tag">Par 2</span>
+          </div>
+        </div>
+
+        <div class="hud-stats">
+          <div class="stat-chip" title="Total Shots vs Par">
+            <span class="chip-label">SHOTS</span>
+            <span class="chip-val" id="shotsReadout">0 / 5</span>
+          </div>
+          <div class="stat-chip star-chip" title="Bonus Cosmic Stars">
+            <span class="chip-label">STARS</span>
+            <span class="chip-val" id="starsReadout">★ 0/3</span>
+          </div>
+          <div class="stat-chip streak-chip" title="Daily Solve Streak">
+            <span class="chip-val" id="streakReadout">🔥 1</span>
+          </div>
+          <button id="btnLeaderboardToggle" class="icon-btn mobile-only" type="button" title="Daily Leaderboard">
+            🏆
+          </button>
+          <button id="btnSoundToggle" class="icon-btn" type="button" title="Toggle Sound">
+            🔊
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="main-grid">
+        <!-- Left: Interactive Orbital Arena -->
+        <section class="arena-card">
+          <div class="arena-header">
+            <div class="sector-info">
+              <span class="sector-badge" id="sectorBadge">SECTOR I</span>
+              <h1 class="sector-title" id="sectorTitle">Sector I · Gravity Bend</h1>
+            </div>
+            <div class="arena-badges">
+              <span class="status-pill" id="flightStatusPill">READY TO LAUNCH</span>
+              <span class="anticheat-pill" title="All daily runs are physics-replayed server-side">
+                ✓ Replay Verified
+              </span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap" id="canvasWrap">
+            <canvas id="gameCanvas" width="900" height="540"></canvas>
+            <div class="canvas-toast" id="canvasToast" hidden></div>
+          </div>
+
+          <div class="controls-bar">
+            <div class="telemetry-group">
+              <div class="tele-item">
+                <span class="tele-label">ANGLE</span>
+                <span class="tele-value" id="angleReadout">-18.0°</span>
+              </div>
+              <div class="tele-item power-item">
+                <span class="tele-label">THRUST</span>
+                <div class="power-track">
+                  <div class="power-fill" id="powerBarFill" style="width: 72%"></div>
+                </div>
+                <span class="tele-value" id="powerReadout">72%</span>
+              </div>
+            </div>
+
+            <div class="controls-hint">
+              Drag to slingshot · <kbd>↑</kbd><kbd>↓</kbd> Angle · <kbd>←</kbd><kbd>→</kbd> Power · <kbd>Space</kbd> Fire · <kbd>R</kbd> Reset
+            </div>
+
+            <div class="action-buttons">
+              <button id="btnResetStage" class="btn btn-ghost" type="button">↺ Retry</button>
+              <button id="btnLaunch" class="btn btn-primary" type="button">🚀 Launch Probe</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Daily Leaderboard & Mission Sidebar -->
+        <aside class="side-panel" id="sidePanel">
+          <div class="panel-card mission-card">
+            <div class="panel-head">
+              <span class="panel-title">🛰️ Pilot Telemetry</span>
+              <input
+                id="usernameInput"
+                class="pilot-input"
+                type="text"
+                value="u/orbit_pilot"
+                maxlength="24"
+                aria-label="Reddit username"
+              />
+            </div>
+            <p class="mission-desc" id="missionBrief">
+              Slingshot your probe around gravity wells and wormholes to lock onto the emerald beacon within Par.
+            </p>
+            <div class="legend-grid">
+              <div class="legend-item"><span class="swatch sw-launch"></span> Launcher</div>
+              <div class="legend-item"><span class="swatch sw-beacon"></span> Target Beacon</div>
+              <div class="legend-item"><span class="swatch sw-planet"></span> Gravity Well</div>
+              <div class="legend-item"><span class="swatch sw-portal"></span> Moving Portal</div>
+              <div class="legend-item"><span class="swatch sw-asteroid"></span> Hazard Rock</div>
+              <div class="legend-item"><span class="swatch sw-star"></span> Bonus Star</div>
+            </div>
+          </div>
+
+          <div class="panel-card leaderboard-card">
+            <div class="panel-head">
+              <span class="panel-title">🏆 Daily Leaderboard</span>
+              <span class="lb-date-tag" id="lbDateTag">Day #337</span>
+            </div>
+            <div class="leaderboard-list" id="leaderboardList">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Daily Completion & 1-Click Reddit Share Modal -->
+    <div class="modal-backdrop" id="resultsModal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resultsHeading">
+        <div class="modal-top">
+          <div>
+            <div class="modal-eyebrow" id="resultsEyebrow">ORBITLOCK DAILY #337 · VERIFIED</div>
+            <h2 class="modal-title" id="resultsHeading">Orbit Locked!</h2>
+          </div>
+          <div class="rank-medal" id="resultsRankMedal">
+            <span class="rank-letter" id="resultsRankLetter">S</span>
+            <span class="rank-stars" id="resultsRankStars">⭐⭐⭐</span>
+          </div>
+        </div>
+
+        <div class="results-metrics">
+          <div class="metric-box">
+            <div class="metric-label">SHOTS / PAR</div>
+            <div class="metric-val" id="resShots">4 / 5</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">VERIFIED SCORE</div>
+            <div class="metric-val accent-cyan" id="resScore">1,215</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">DAILY RANK</div>
+            <div class="metric-val accent-orange" id="resRankPos">#2</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">STREAK</div>
+            <div class="metric-val accent-gold" id="resStreak">🔥 5</div>
+          </div>
+        </div>
+
+        <div class="sector-breakdown" id="resultsBreakdown"></div>
+
+        <div class="share-box">
+          <div class="share-head">
+            <span>💬 Reddit Comment Share Card</span>
+            <span class="verified-tag">Server Replay Verified</span>
+          </div>
+          <pre class="share-preview" id="shareCardPreview"></pre>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnCopyShare" class="btn btn-reddit" type="button">
+            📋 Copy Reddit Share Card
+          </button>
+          <button id="btnPlayPracticeFromModal" class="btn btn-secondary" type="button">
+            ♾️ Practice Endless
+          </button>
+          <button id="btnCloseModal" class="btn btn-ghost" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

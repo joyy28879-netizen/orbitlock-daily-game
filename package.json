@@ -1,0 +1,26 @@
+{
+  "name": "orbitlock-daily",
+  "version": "1.0.0",
+  "description": "OrbitLock Daily — Deterministic daily 3-stage orbital slingshot puzzle game built for Reddit Devvit Web Interactive Posts.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/orbitlock.test.mjs",
+    "devvit:playtest": "npx devvit playtest",
+    "devvit:upload": "npx devvit upload"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "reddit",
+    "devvit",
+    "daily-game",
+    "orbital-physics",
+    "puzzle",
+    "html5-canvas",
+    "anti-cheat"
+  ],
+  "license": "MIT"
+}

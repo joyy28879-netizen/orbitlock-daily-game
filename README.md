@@ -64,18 +64,21 @@ docker run -p 3196:3196 orbitlock-daily
 
 ## 🧩 Reddit Devvit Web Deployment
 
-OrbitLock Daily follows Reddit's Devvit Web Interactive Post architecture:
+OrbitLock Daily ships as a genuine, upload-ready **Reddit Devvit Web (`@devvit/web@0.15.6` + `devvit@0.15.6`)** Interactive Post bundle:
 
-- **`devvit.json`**: Configures the `tall` Interactive Post client (`public/index.html`), Redis + `SUBMIT_COMMENT` permissions, and moderator menu action (`Create OrbitLock Daily Post`).
-- **`src/server/index.ts`**: Connects Devvit's `context.redis` (via `DevvitRedisStore` using `zAdd`, `zRange`, `hSet`, `hGetAll`) and `context.reddit.submitComment` to the exact same shared physics verifier (`lib/game-engine.mjs`).
+- **`devvit.json`**: Validated against `config-file.v1.json`; configures the `tall` Interactive Post client (`public/index.html`), CommonJS Node server bundle (`dist/server/index.cjs`), Redis + Reddit user permissions, `onAppInstall` trigger (`/internal/on-app-install`), and moderator menu action (`Create OrbitLock Daily Post` -> `/internal/menu/post-create`).
+- **`src/server/devvit-entry.mjs`**: Uses real `@devvit/web/server` (`createServer`, `getServerPort`, `context`, `redis`, `reddit`) wired to `DevvitRedisStore` (`zAdd`, `zRange`, `hSet`, `hGetAll`), `verifyRunReplay`, `reddit.submitComment`, and `reddit.submitCustomPost`.
+- **`scripts/build.mjs`**: Syncs `lib/game-engine.mjs` -> `public/lib/game-engine.mjs` and bundles `src/server/devvit-entry.mjs` -> `dist/server/index.cjs` via `esbuild`.
 
 ```bash
-# Login and playtest live inside your test subreddit
-npx devvit login
-npx devvit playtest
+# 1. Install dependencies & build the Devvit Web bundle (public/ + dist/server/index.cjs)
+npm install
+npm run build
 
-# Upload to Reddit Developer Platform
+# 2. Authenticate with Reddit and upload / playtest live in your subreddit
+npx devvit login
 npx devvit upload
+npx devvit playtest
 ```
 
 ---
@@ -89,16 +92,20 @@ npx devvit upload
 ├── lib/
 │   ├── game-engine.mjs      # Shared Mulberry32 PRNG, daily solver, symplectic physics, anti-cheat verifier, share formatter
 │   └── storage.mjs          # Dual-mode adapter: DevvitRedisStore (Redis zAdd/hSet) + MemoryDailyStore
+├── scripts/
+│   └── build.mjs            # Syncs public/lib/game-engine.mjs & bundles dist/server/index.cjs via esbuild
 ├── src/
-│   ├── server/index.ts      # Devvit Web server handler + native Reddit comment/post integration
+│   ├── server/devvit-entry.mjs # Production @devvit/web/server entrypoint (createServer, context, redis, reddit)
+│   ├── server/index.ts      # Framework-agnostic TypeScript handler reference
 │   └── client/index.html    # Devvit client entrypoint
 ├── public/
 │   ├── index.html           # Responsive 1280x720 + compact Reddit Interactive Post card UI
 │   ├── styles.css           # Dark cosmic arcade theme with mobile leaderboard drawer
 │   ├── audio.js             # Zero-dependency procedural Web Audio API sound effects
+│   ├── lib/game-engine.mjs  # Synced browser physics module (self-contained for Devvit static hosting)
 │   └── app.js               # HTML5 Canvas game loop, drag/keyboard aiming, particles & API client
 ├── tests/
-│   └── orbitlock.test.mjs   # 15 automated tests via `node --test`
+│   └── orbitlock.test.mjs   # 17 automated tests via `node --test`
 └── docs/
     ├── screenshot-play.png
     ├── screenshot-aim.png
@@ -121,7 +128,7 @@ npx devvit upload
 ## ✅ Automated Test Verification
 
 ```text
-✔ 15 / 15 tests passing via `npm test` (`node --test tests/orbitlock.test.mjs`)
+✔ 17 / 17 tests passing via `npm test` (`node --test tests/orbitlock.test.mjs`)
 ```
 
 Tests verify:

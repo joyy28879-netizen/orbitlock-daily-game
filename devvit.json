@@ -18,6 +18,7 @@
     "redis": true,
     "reddit": {
       "enable": true,
+      "scope": "user",
       "asUser": [
         "SUBMIT_COMMENT"
       ]
@@ -36,6 +37,9 @@
   },
   "triggers": {
     "onAppInstall": "/internal/on-app-install"
+  },
+  "scripts": {
+    "build": "npm run build"
   },
   "dev": {
     "subreddit": "orbitlock_dev"

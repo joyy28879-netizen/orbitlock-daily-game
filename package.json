@@ -5,10 +5,11 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "build": "node scripts/build.mjs",
     "start": "node server.mjs",
     "test": "node --test tests/orbitlock.test.mjs",
-    "devvit:playtest": "npx devvit playtest",
-    "devvit:upload": "npx devvit upload"
+    "devvit:playtest": "npm run build && npx devvit playtest",
+    "devvit:upload": "npm run build && npx devvit upload"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -22,5 +23,12 @@
     "html5-canvas",
     "anti-cheat"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@devvit/web": "^0.15.6"
+  },
+  "devDependencies": {
+    "devvit": "^0.15.6",
+    "esbuild": "^0.28.2"
+  }
 }

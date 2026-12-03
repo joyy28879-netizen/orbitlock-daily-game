@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { parseAppConfig } from '@devvit/shared-types/schemas/config-file.v1.js';
 import {
   calculateRunRating,
   findSolutionsForStage,
@@ -13,6 +19,10 @@ import {
 } from '../lib/game-engine.mjs';
 import { DevvitRedisStore, MemoryDailyStore } from '../lib/storage.mjs';
 import { createAppServer } from '../server.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
 
 test('1. Mulberry32 PRNG and daily UTC seed produce identical puzzles deterministically', () => {
   const rngA = mulberry32(123456789);
@@ -349,4 +359,159 @@ test('15. HTTP API endpoints serve daily puzzle, verify real scores, reject spoo
 
   const engineRes = await fetch(`${base}/lib/game-engine.mjs`);
   assert.equal(engineRes.status, 200);
+});
+
+test('16. devvit.json passes official @devvit/shared-types v1 schema and public/ is self-contained', () => {
+  const rawConfig = fs.readFileSync(path.join(ROOT_DIR, 'devvit.json'), 'utf8');
+  const parsed = parseAppConfig(rawConfig, false);
+  assert.equal(parsed.name, 'orbitlock-daily');
+  assert.equal(parsed.post?.dir, 'public');
+  assert.equal(parsed.post?.entrypoints?.default?.entry, 'index.html');
+  assert.equal(parsed.server?.dir, 'dist/server');
+  assert.equal(parsed.server?.entry, 'index.cjs');
+  assert.equal(parsed.triggers?.onAppInstall, '/internal/on-app-install');
+  assert.equal(parsed.menu?.items?.[0]?.endpoint, '/internal/menu/post-create');
+
+  const srcEngine = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'game-engine.mjs'), 'utf8');
+  const pubEngine = fs.readFileSync(path.join(ROOT_DIR, 'public', 'lib', 'game-engine.mjs'), 'utf8');
+  assert.equal(pubEngine, srcEngine, 'public/lib/game-engine.mjs must match lib/game-engine.mjs');
+
+  const bundlePath = path.join(ROOT_DIR, 'dist', 'server', 'index.cjs');
+  assert.ok(fs.existsSync(bundlePath), 'dist/server/index.cjs must be built before testing');
+  assert.ok(fs.statSync(bundlePath).size > 1000, 'dist/server/index.cjs must be non-empty');
+});
+
+test('17. Compiled Devvit Web CJS bundle (dist/server/index.cjs) serves all /api/* and /internal/* routes', async (t) => {
+  const prevNoListen = process.env.ORBITLOCK_DEVVIT_NO_LISTEN;
+  process.env.ORBITLOCK_DEVVIT_NO_LISTEN = '1';
+  t.after(() => {
+    if (prevNoListen === undefined) delete process.env.ORBITLOCK_DEVVIT_NO_LISTEN;
+    else process.env.ORBITLOCK_DEVVIT_NO_LISTEN = prevNoListen;
+  });
+
+  const require = createRequire(import.meta.url);
+  const bundlePath = path.join(ROOT_DIR, 'dist', 'server', 'index.cjs');
+  delete require.cache[require.resolve(bundlePath)];
+  const devvitMod = require(bundlePath);
+  assert.equal(typeof devvitMod.createDevvitHandler, 'function');
+
+  const kv = new Map();
+  const hashes = new Map();
+  const zsets = new Map();
+  const mockRedis = {
+    async get(k) { return kv.get(k); },
+    async set(k, v) { kv.set(k, v); return 'OK'; },
+    async hGetAll(k) { return hashes.get(k) || {}; },
+    async hSet(k, obj) { hashes.set(k, { ...(hashes.get(k) || {}), ...obj }); return Object.keys(obj).length; },
+    async zAdd(k, item) {
+      if (!zsets.has(k)) zsets.set(k, new Map());
+      zsets.get(k).set(item.member, item.score);
+      return 1;
+    },
+    async zRange(k, start, stop, opts = {}) {
+      const m = zsets.get(k) || new Map();
+      const arr = Array.from(m.entries()).map(([member, score]) => ({ member, score }));
+      arr.sort((a, b) => (opts.reverse ? b.score - a.score : a.score - b.score));
+      return arr.slice(start, stop + 1);
+    },
+  };
+
+  const submittedComments = [];
+  const createdPosts = [];
+  const mockReddit = {
+    async getCurrentUsername() { return 'joyy28879'; },
+    async submitComment(opts) {
+      submittedComments.push(opts);
+      return { id: 't1_comment_99' };
+    },
+    async submitCustomPost(opts) {
+      createdPosts.push(opts);
+      return {
+        id: 't3_post_42',
+        url: `https://www.reddit.com/r/${opts.subredditName}/comments/post_42/`,
+      };
+    },
+  };
+
+  const mockContext = {
+    subredditName: 'orbitlock_dev',
+    postId: 't3_active_post',
+    username: 'joyy28879',
+    postData: { date: '2026-12-03' },
+  };
+
+  const handler = devvitMod.createDevvitHandler({
+    getContext: () => mockContext,
+    redisClient: mockRedis,
+    redditClient: mockReddit,
+    defaultDate: '2026-12-03',
+  });
+
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  // GET /api/health
+  const health = await (await fetch(`${base}/api/health`)).json();
+  assert.equal(health.ok, true);
+  assert.equal(health.runtime, 'devvit-web');
+  assert.equal(health.subredditName, 'orbitlock_dev');
+
+  // GET /api/daily
+  const daily = await (await fetch(`${base}/api/daily`)).json();
+  assert.equal(daily.puzzle.date, '2026-12-03');
+  assert.equal(daily.redditUser, 'u/joyy28879');
+
+  // GET /api/practice
+  const prac = await (await fetch(`${base}/api/practice?seed=test&level=2`)).json();
+  assert.equal(prac.mode, 'practice');
+  assert.equal(prac.stage.levelNumber, 2);
+
+  // POST /api/score (verified + submitComment)
+  const realShots = daily.puzzle.stages.map((s) => [findSolutionsForStage(s, 1)[0]]);
+  const scoreRes = await fetch(`${base}/api/score`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date: '2026-12-03', shots: realShots, postComment: true }),
+  });
+  assert.equal(scoreRes.status, 200);
+  const scoreJson = await scoreRes.json();
+  assert.equal(scoreJson.verified, true);
+  assert.equal(scoreJson.commentId, 't1_comment_99');
+  assert.equal(submittedComments.length, 1);
+  assert.equal(submittedComments[0].id, 't3_active_post');
+
+  // GET /api/leaderboard/2026-12-03 & GET /api/profile/joyy28879
+  const lb = await (await fetch(`${base}/api/leaderboard/2026-12-03`)).json();
+  assert.equal(lb.entries.length, 1);
+  assert.equal(lb.entries[0].username, 'u/joyy28879');
+
+  const prof = await (await fetch(`${base}/api/profile/joyy28879`)).json();
+  assert.equal(prof.profile.streak, 1);
+  assert.equal(prof.profile.totalSolved, 1);
+
+  // POST /internal/on-app-install
+  const installRes = await fetch(`${base}/internal/on-app-install`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'AppInstall' }),
+  });
+  assert.equal(installRes.status, 200);
+  const installJson = await installRes.json();
+  assert.equal(installJson.status, 'success');
+  assert.equal(installJson.postId, 't3_post_42');
+
+  // POST /internal/menu/post-create
+  const menuRes = await fetch(`${base}/internal/menu/post-create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(menuRes.status, 200);
+  const menuJson = await menuRes.json();
+  assert.equal(menuJson.navigateTo, 'https://www.reddit.com/r/orbitlock_dev/comments/post_42/');
+  assert.equal(menuJson.showToast?.appearance, 'success');
+  assert.equal(createdPosts.length, 2);
 });

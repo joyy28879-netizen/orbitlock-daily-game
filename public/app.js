@@ -1,6 +1,6 @@
 /**
  * OrbitLock Daily — Interactive HTML5 Canvas Client
- * Shares exact deterministic physics from `/lib/game-engine.mjs`.
+ * Shares exact deterministic physics from `./lib/game-engine.mjs`.
  */
 
 import {
@@ -15,8 +15,8 @@ import {
   findSolutionsForStage,
   getPortalPosition,
   simulateShot,
-} from '/lib/game-engine.mjs';
-import { CosmicAudio } from '/audio.js';
+} from './lib/game-engine.mjs';
+import { CosmicAudio } from './audio.js';
 
 const audio = new CosmicAudio();
 
@@ -920,6 +920,12 @@ async function init() {
   const resp = await fetch(`/api/daily${query}`);
   const data = await resp.json();
   state.puzzle = data.puzzle;
+  if (data.redditUser && data.redditUser !== 'u/orbit_pilot') {
+    usernameInput.value = data.redditUser;
+  }
+  if (data.profile && Number(data.profile.streak) > 0) {
+    state.streak = Number(data.profile.streak);
+  }
   renderLeaderboard(data.leaderboard);
 
   // Set a pleasing initial aim vector toward first stage slingshot arc
